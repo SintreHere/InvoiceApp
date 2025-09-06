@@ -2,18 +2,74 @@ import { Button } from "./components/ui/button";
 import { SimpleHeader } from "./components/SimpleHeader";
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './components/AuthContext';
 import { LoginPage } from './components/LoginPage';
 import { JoinEarlyAccessPage } from './components/JoinEarlyAccessPage';
 import { PaymentPage } from './components/PaymentPage';
 import { Dashboard } from './components/Dashboard';
 
-type AppPage = 'home' | 'login' | 'early-access' | 'payment' | 'dashboard';
+// Protected Route Component
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
+}
 
-function AppContent() {
-  const [currentPage, setCurrentPage] = useState<AppPage>('home');
+// Login Route Component  
+function LoginRoute() {
+  const navigate = useNavigate();
+  return (
+    <LoginPage 
+      onSuccess={() => navigate('/dashboard')} 
+      onBackToHome={() => navigate('/')} 
+    />
+  );
+}
+
+// Early Access Route Component
+function EarlyAccessRoute() {
+  const navigate = useNavigate();
+  return (
+    <JoinEarlyAccessPage 
+      onSuccess={() => navigate('/')} 
+      onBackToHome={() => navigate('/')} 
+    />
+  );
+}
+
+// Payment Route Component
+function PaymentRoute() {
+  const navigate = useNavigate();
+  return (
+    <PaymentPage 
+      onSuccess={() => navigate('/dashboard')} 
+      onBackToDashboard={() => navigate('/dashboard')} 
+    />
+  );
+}
+
+// Dashboard Route Component
+function DashboardRoute() {
+  const navigate = useNavigate();
+  const { logout } = useAuth();
+  
+  const handleLogout = () => {
+    logout();
+    navigate('/');
+  };
+
+  return (
+    <Dashboard 
+      onUpgrade={() => navigate('/payment')} 
+      onLogout={handleLogout} 
+    />
+  );
+}
+
+// Home Page Component
+function HomePage() {
+  const navigate = useNavigate();
   const [scrollY, setScrollY] = useState(0);
-  const { isAuthenticated, logout } = useAuth();
 
   useEffect(() => {
     const handleScroll = () => setScrollY(window.scrollY);
@@ -21,56 +77,14 @@ function AppContent() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  useEffect(() => {
-    if (isAuthenticated && currentPage !== 'payment') {
-      setCurrentPage('dashboard');
-    }
-  }, [isAuthenticated]);
-
   const handleLogin = () => {
-    setCurrentPage('login');
+    navigate('/login');
   };
 
   const handleJoinEarlyAccess = () => {
-    setCurrentPage('early-access');
+    navigate('/early-access');
   };
 
-  const handleLoginSuccess = () => {
-    setCurrentPage('dashboard');
-  };
-
-  const handleUpgrade = () => {
-    setCurrentPage('payment');
-  };
-
-  const handlePaymentSuccess = () => {
-    setCurrentPage('dashboard');
-  };
-
-  const handleLogout = () => {
-    logout();
-    setCurrentPage('home');
-  };
-
-  const handleBackToHome = () => {
-    setCurrentPage('home');
-  };
-
-  if (currentPage === 'login') {
-    return <LoginPage onSuccess={handleLoginSuccess} onBackToHome={handleBackToHome} />;
-  }
-
-  if (currentPage === 'early-access') {
-    return <JoinEarlyAccessPage onSuccess={handleBackToHome} onBackToHome={handleBackToHome} />;
-  }
-
-  if (currentPage === 'payment') {
-    return <PaymentPage onSuccess={handlePaymentSuccess} onBackToDashboard={() => setCurrentPage('dashboard')} />;
-  }
-
-  if (currentPage === 'dashboard' && isAuthenticated) {
-    return <Dashboard onUpgrade={handleUpgrade} onLogout={handleLogout} />;
-  }
   return (
     <div className="min-h-screen bg-background relative overflow-hidden">
       <SimpleHeader onJoinEarlyAccess={handleJoinEarlyAccess} onLogin={handleLogin} />
@@ -726,10 +740,35 @@ function AppContent() {
   );
 }
 
+// App Content with Routes
+function AppContent() {
+  return (
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+      <Route path="/login" element={<LoginRoute />} />
+      <Route path="/early-access" element={<EarlyAccessRoute />} />
+      <Route path="/payment" element={
+        <ProtectedRoute>
+          <PaymentRoute />
+        </ProtectedRoute>
+      } />
+      <Route path="/dashboard" element={
+        <ProtectedRoute>
+          <DashboardRoute />
+        </ProtectedRoute>
+      } />
+      {/* Redirect any unknown routes to home */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
 export default function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <Router>
+        <AppContent />
+      </Router>
     </AuthProvider>
   );
 }
