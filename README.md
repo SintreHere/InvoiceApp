@@ -66,26 +66,9 @@ A modern, user-friendly invoice generation and management platform built to stre
 - **Database**: MongoDB (or your chosen database)
 - **Authentication**: NextAuth.js / JWT
 - **Backend**: Node.js + Express.js
-- **PDF Generation**: jsPDF or similar library
+- **PDF Generation**: jsPDF
 - **Hosting**: Vercel (current deployment)
 
-## 📁 Project Structure
-
-```
-invoicegenex/
-├── app/
-│   ├── api/                 # API routes
-│   ├── auth/                # Authentication pages
-│   ├── dashboard/           # Dashboard pages
-│   ├── invoices/            # Invoice management pages
-│   └── page.tsx             # Home page
-├── components/              # Reusable React components
-├── lib/                     # Utility functions
-├── styles/                  # CSS files
-├── public/                  # Static assets
-├── .env.local              # Environment variables
-└── package.json            # Project dependencies
-```
 
 ## 📋 Usage
 
@@ -183,8 +166,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 For support and questions:
 - Create an issue on GitHub
-- Email: support@invoicegenex.com
-- Visit: [invoicegenex.vercel.app](https://invoicegenex.vercel.app)
+- Email: ujwalnsprime@gmail.com
+- Visit:https://invoicegenex.vercel.app
 
 ## 🚀 Deployment
 
@@ -221,7 +204,7 @@ Refer to the deployment documentation for your chosen platform:
 
 ## 🙏 Acknowledgments
 
-- Thanks to all contributors and testers
+- Thanks to all Inspirations and testers
 - Built with modern web technologies
 - Inspired by professional invoicing solutions
 
