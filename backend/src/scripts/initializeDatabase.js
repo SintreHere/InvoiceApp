@@ -68,6 +68,20 @@ const initializeDatabase = async () => {
     // Create all indexes
     console.log('\n🔄 Creating indexes...');
 
+    // Drop all existing indexes first (except _id)
+    for (const { name, model } of models) {
+      try {
+        const indexes = await model.collection.getIndexes();
+        for (const [indexName, indexSpec] of Object.entries(indexes)) {
+          if (indexName !== '_id_') {
+            await model.collection.dropIndex(indexName);
+          }
+        }
+      } catch (error) {
+        // No indexes to drop
+      }
+    }
+
     // Users indexes
     console.log('  Creating Users indexes...');
     await User.collection.createIndex({ email: 1 }, { unique: true, sparse: true });

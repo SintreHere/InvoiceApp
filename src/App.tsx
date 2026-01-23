@@ -1,5 +1,7 @@
 import { Button } from "./components/ui/button";
 import { SimpleHeader } from "./components/SimpleHeader";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Toaster } from "./components/ui/sonner";
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
@@ -765,10 +767,13 @@ function AppContent() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Router>
-        <AppContent />
-      </Router>
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <Router>
+          <AppContent />
+          <Toaster position="top-right" />
+        </Router>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

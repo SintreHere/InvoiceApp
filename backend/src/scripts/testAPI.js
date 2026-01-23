@@ -3,7 +3,7 @@
 const http = require('http');
 const https = require('https');
 
-const BASE_URL = 'http://localhost:5000/api';
+const BASE_URL = `http://localhost:${process.env.PORT || 5001}/api`;
 let authToken = null;
 let testUserId = null;
 let testClientId = null;

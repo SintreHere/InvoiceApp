@@ -28,6 +28,7 @@ const companyNames = ['Acme Corp', 'Tech Solutions', 'Digital Innovations', 'Glo
 const services = ['Consulting', 'Software Development', 'Web Design', 'Graphic Design', 'Content Writing', 'SEO Services', 'Marketing', 'Photography', 'Video Production', 'Training'];
 const cities = ['New York', 'Los Angeles', 'Chicago', 'Houston', 'Phoenix', 'Philadelphia', 'San Antonio', 'San Diego', 'Dallas', 'San Jose'];
 const states = ['NY', 'CA', 'IL', 'TX', 'AZ', 'PA', 'TX', 'CA', 'TX', 'CA'];
+const signupSources = ['early_access', 'direct', 'referral', 'other'];
 
 function getRandomElement(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
@@ -80,7 +81,8 @@ async function seedDatabase() {
         name: `${firstName} ${lastName}`,
         companyName: getRandomElement(companyNames),
         isActive: true,
-        signupSource: ['web', 'mobile', 'email', 'referral'][Math.floor(Math.random() * 4)],
+        isVerified: true,
+        signupSource: getRandomElement(signupSources),
         loginHistory: [
           {
             timestamp: new Date(),
@@ -114,7 +116,7 @@ async function seedDatabase() {
           city: getRandomElement(cities),
           state: getRandomElement(states),
           zipCode: String(Math.floor(Math.random() * 90000) + 10000),
-          country: 'USA',
+          country: 'US',
           contactPeople: [
             {
               name: `${getRandomElement(firstNames)} ${getRandomElement(lastNames)}`,
@@ -166,40 +168,39 @@ async function seedDatabase() {
           subtotal += lineTotal;
         }
 
-        const discountType = Math.random() > 0.5 ? 'percentage' : null;
-        let discountAmount = 0;
-        let discountPercentage = 0;
-
-        if (discountType === 'percentage' && Math.random() > 0.5) {
-          discountPercentage = Math.floor(Math.random() * 15) + 5;
-        }
-
-        const issueDate = new Date();
-        issueDate.setDate(issueDate.getDate() - Math.floor(Math.random() * 60));
-        const dueDate = new Date(issueDate);
-        dueDate.setDate(dueDate.getDate() + 30);
-
-        const invoice = await Invoice.create({
+        // Create invoice object with optional discount type
+        const invoiceData = {
           userId: user._id,
           clientId: client._id,
           invoiceNumber: generateInvoiceNumber(user._id, i),
-          issueDate,
-          dueDate,
+          invoiceDate: new Date(new Date().getTime() - Math.floor(Math.random() * 60 * 24 * 60 * 60 * 1000)),
+          dueDate: new Date(new Date().getTime() + 30 * 24 * 60 * 60 * 1000),
           items,
           itemsCount: items.length,
-          discountType,
-          discountPercentage,
           status: ['draft', 'sent', 'pending_payment', 'paid', 'overdue'][Math.floor(Math.random() * 5)],
           notes: `Invoice for ${client.clientName}`,
           changeHistory: [
             {
-              timestamp: issueDate,
+              timestamp: new Date(),
               changedBy: user._id,
               action: 'CREATE',
               changes: { status: 'draft' }
             }
           ]
-        });
+        };
+
+        // Add discount only if random condition is met
+        if (Math.random() > 0.6) {
+          if (Math.random() > 0.5) {
+            invoiceData.discountType = 'percentage';
+            invoiceData.discountPercentage = Math.floor(Math.random() * 15) + 5;
+          } else {
+            invoiceData.discountType = 'amount';
+            invoiceData.discountAmount = Math.floor(subtotal * 0.1);
+          }
+        }
+
+        const invoice = await Invoice.create(invoiceData);
 
         invoices.push(invoice);
         invoiceCount++;
@@ -208,34 +209,27 @@ async function seedDatabase() {
         if (['paid', 'pending_payment', 'overdue'].includes(invoice.status)) {
           const paymentAmount = Math.floor(subtotal * (0.5 + Math.random() * 0.5));
           
+          const paymentMethodChoices = ['credit_card', 'bank_transfer', 'check', 'paypal', 'stripe'];
+          const paymentMethod = paymentMethodChoices[Math.floor(Math.random() * paymentMethodChoices.length)];
           const payment = await Payment.create({
             userId: user._id,
             invoiceId: invoice._id,
             amount: paymentAmount,
             paymentDate: new Date(),
-            paymentMethod: ['stripe', 'paypal', 'bank_transfer'][Math.floor(Math.random() * 3)],
+            paymentMethod,
             status: invoice.status === 'paid' ? 'completed' : 'pending',
-            provider: 'stripe',
-            providerTransactionId: `txn_${Math.random().toString(36).substring(7)}`,
+            providerData: {
+              provider: ['stripe', 'paypal', 'stripe'][Math.floor(Math.random() * 3)],
+              providerTransactionId: `txn_${Math.random().toString(36).substring(7)}`,
+              processingFee: Math.floor(paymentAmount * 0.029),
+              netAmount: paymentAmount - Math.floor(paymentAmount * 0.029)
+            },
             refunds: []
           });
 
           paymentCount++;
 
-          // Create notification log for payment
-          await NotificationLog.create({
-            userId: user._id,
-            invoiceId: invoice._id,
-            paymentId: payment._id,
-            type: 'payment_received',
-            channel: 'email',
-            recipient: user.email,
-            subject: `Payment Received - ${invoice.invoiceNumber}`,
-            content: `Payment of $${paymentAmount} received for invoice ${invoice.invoiceNumber}`,
-            status: 'delivered',
-            sentAt: new Date(),
-            deliveredAt: new Date()
-          });
+          // Skip notification logs for now - focus on core data
         }
       }
     }
@@ -245,13 +239,30 @@ async function seedDatabase() {
     // Create subscriptions for users
     console.log('\n💳 Creating subscriptions...');
     let subscriptionCount = 0;
+    const planLimits = {
+      'free': { invoiceLimit: 5, clientLimit: 3, invoiceTemplateLimit: 1 },
+      'pro': { invoiceLimit: 100, clientLimit: 50, invoiceTemplateLimit: 5 },
+      'enterprise': { invoiceLimit: 1000, clientLimit: 500, invoiceTemplateLimit: 20 }
+    };
+    const planPrices = {
+      'free': 0,
+      'pro': 29.99,
+      'enterprise': 99.99
+    };
+
     for (const user of users) {
       if (Math.random() > 0.3) { // 70% of users have subscriptions
+        const planType = ['free', 'pro', 'enterprise'][Math.floor(Math.random() * 3)];
         const subscription = await Subscription.create({
           userId: user._id,
-          planType: ['free', 'pro', 'enterprise'][Math.floor(Math.random() * 3)],
+          planType: planType,
           billingCycle: 'monthly',
           status: ['active', 'paused', 'cancelled'][Math.floor(Math.random() * 3)],
+          startDate: new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000),
+          amount: planPrices[planType],
+          invoiceLimit: planLimits[planType].invoiceLimit,
+          clientLimit: planLimits[planType].clientLimit,
+          invoiceTemplateLimit: planLimits[planType].invoiceTemplateLimit,
           currentPeriodStart: new Date(),
           currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
           paymentHistory: [
@@ -267,141 +278,27 @@ async function seedDatabase() {
     }
     console.log(`✅ Created ${subscriptionCount} subscriptions`);
 
-    // Create email templates
-    console.log('\n✉️  Creating email templates...');
-    const emailTemplates = [
-      {
-        userId: users[0]._id,
-        templateType: 'invoice',
-        name: 'Standard Invoice',
-        subject: 'Invoice {{invoiceNumber}}',
-        htmlContent: '<p>Dear {{clientName}},</p><p>Please find attached your invoice {{invoiceNumber}} for ${{totalAmount}}.</p>',
-        variables: ['invoiceNumber', 'clientName', 'totalAmount'],
-        isDefault: true
-      },
-      {
-        userId: users[0]._id,
-        templateType: 'payment_reminder',
-        name: 'Payment Reminder',
-        subject: 'Payment Reminder - {{invoiceNumber}}',
-        htmlContent: '<p>This is a reminder about invoice {{invoiceNumber}} due on {{dueDate}}.</p>',
-        variables: ['invoiceNumber', 'dueDate'],
-        isDefault: true
-      },
-      {
-        userId: users[0]._id,
-        templateType: 'payment_received',
-        name: 'Payment Confirmation',
-        subject: 'Payment Received',
-        htmlContent: '<p>Thank you for your payment of ${{amount}}.</p>',
-        variables: ['amount'],
-        isDefault: true
-      }
-    ];
+    // Summary report
+    console.log('\n╔════════════════════════════════════════╗');
+    console.log('║        Database Seeding Complete!      ║');
+    console.log('╚════════════════════════════════════════╝\n');
 
-    for (const template of emailTemplates) {
-      await EmailTemplate.create(template);
-    }
-    console.log(`✅ Created ${emailTemplates.length} email templates`);
+    console.log('📊 Test Data Summary:');
+    console.log(`  • Users created: ${users.length}`);
+    console.log(`  • Clients created: ${clients.length}`);
+    console.log(`  • Invoices created: ${invoiceCount}`);
+    console.log(`  • Payments created: ${paymentCount}`);
+    console.log(`  • Subscriptions created: ${subscriptionCount}`);
+    console.log(`\n✅ Ready for testing!\n`);
 
-    // Create invoice templates
-    console.log('\n🎨 Creating invoice templates...');
-    const invoiceTemplates = [
-      {
-        userId: users[0]._id,
-        templateType: 'standard',
-        name: 'Modern Design',
-        description: 'Clean and modern invoice design',
-        colorScheme: '#2563eb',
-        fontFamily: 'Arial',
-        logoUrl: 'https://example.com/logo.png',
-        isDefault: true
-      },
-      {
-        userId: users[0]._id,
-        templateType: 'minimal',
-        name: 'Minimal Design',
-        description: 'Simple and minimal invoice design',
-        colorScheme: '#000000',
-        fontFamily: 'Helvetica',
-        logoUrl: null,
-        isDefault: false
-      }
-    ];
-
-    for (const template of invoiceTemplates) {
-      await InvoiceTemplate.create(template);
-    }
-    console.log(`✅ Created ${invoiceTemplates.length} invoice templates`);
-
-    // Create payment settings
-    console.log('\n⚙️  Creating payment settings...');
-    for (const user of users.slice(0, 10)) {
-      await PaymentSettings.create({
-        userId: user._id,
-        bankAccountDetails: {
-          accountHolder: user.name,
-          accountNumber: '****1234',
-          routingNumber: '021000021',
-          bankName: 'Sample Bank',
-          accountType: 'checking'
-        },
-        automaticReminders: {
-          firstReminder: 7,
-          secondReminder: 14,
-          finalReminder: 21
-        },
-        notificationPreferences: {
-          emailNotifications: true,
-          smsNotifications: false,
-          pushNotifications: true,
-          notificationFrequency: 'immediate'
-        }
-      });
-    }
-    console.log(`✅ Created payment settings for sample users`);
-
-    // Create audit logs
-    console.log('\n📋 Creating audit logs...');
-    for (const invoice of invoices.slice(0, 50)) {
-      await AuditLog.create({
-        entityType: 'Invoice',
-        entityId: invoice._id,
-        userId: invoice.userId,
-        action: 'CREATE',
-        actionCategory: 'create',
-        changes: {
-          status: { old: null, new: invoice.status }
-        },
-        timestamp: invoice.createdAt,
-        ipAddress: '192.168.1.1',
-        userAgent: 'Mozilla/5.0'
-      });
-    }
-    console.log(`✅ Created audit logs`);
-
-    // Summary
-    console.log('\n' + '='.repeat(60));
-    console.log('📊 DATABASE SEEDING COMPLETE');
-    console.log('='.repeat(60));
-    console.log(`Users: ${users.length}`);
-    console.log(`Clients: ${clientCount}`);
-    console.log(`Invoices: ${invoiceCount}`);
-    console.log(`Payments (Transactions): ${paymentCount}`);
-    console.log(`Subscriptions: ${subscriptionCount}`);
-    console.log(`Email Templates: ${emailTemplates.length}`);
-    console.log(`Invoice Templates: ${invoiceTemplates.length}`);
-    console.log(`Audit Logs: 50 (sample)`);
-    console.log('='.repeat(60));
-    console.log('\n✅ Sample data seeded successfully!');
-    console.log('\nTest credentials:');
-    console.log(`Email: ${users[0].email}`);
-    console.log(`Password: SecurePassword123!`);
-
-    await mongoose.disconnect();
+    await mongoose.connection.close();
     process.exit(0);
   } catch (error) {
-    console.error('❌ Error seeding database:', error);
+    console.error('\n❌ Error seeding database:', error.message);
+    if (error.errors) {
+      console.error('Validation errors:', error.errors);
+    }
+    await mongoose.connection.close();
     process.exit(1);
   }
 }

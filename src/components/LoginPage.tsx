@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
+import { toast } from 'sonner';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -16,26 +17,54 @@ export function LoginPage({ onSuccess, onBackToHome }: LoginPageProps) {
   const [formData, setFormData] = useState({
     email: '',
     password: '',
-    name: ''
+    name: '',
+    companyName: ''
   });
-  const [isLoading, setIsLoading] = useState(false);
-  const { login, signup } = useAuth();
+  const [error, setError] = useState('');
+  const { login, signup, loading } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setError('');
+
+    // Validate form fields
+    if (!formData.email) {
+      setError('❌ Please enter your email');
+      return;
+    }
+    if (!formData.password) {
+      setError('❌ Please enter your password');
+      return;
+    }
+    if (!isLogin && !formData.name) {
+      setError('❌ Please enter your full name');
+      return;
+    }
 
     try {
       if (isLogin) {
         await login(formData.email, formData.password);
+        alert('✅ Login successful! Redirecting to dashboard...');
       } else {
-        await signup(formData.email, formData.password, formData.name);
+        await signup(formData.email, formData.password, formData.name, formData.companyName);
+        alert('✅ Account created! You can now login with your credentials.');
+        setIsLogin(true);
+        setFormData({ email: formData.email, password: '', name: '', companyName: '' });
       }
       onSuccess();
-    } catch (error) {
-      console.error('Authentication error:', error);
-    } finally {
-      setIsLoading(false);
+    } catch (err: any) {
+      const errorMsg = err.message || 'An error occurred. Please try again.';
+      console.error('Login error:', err);
+      
+      if (errorMsg.includes('Invalid credentials')) {
+        setError('❌ Invalid email or password. Please check and try again.');
+      } else if (errorMsg.includes('Email already registered')) {
+        setError('❌ This email is already registered. Please login instead.');
+      } else if (errorMsg.includes('already in use')) {
+        setError('❌ This email is already in use. Please try another email.');
+      } else {
+        setError(`❌ ${errorMsg}`);
+      }
     }
   };
 
@@ -101,23 +130,51 @@ export function LoginPage({ onSuccess, onBackToHome }: LoginPageProps) {
           </motion.div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            {!isLogin && (
+            {error && (
               <motion.div
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.4, delay: 0.3 }}
-                className="space-y-2"
+                initial={{ opacity: 0, y: -10 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="p-3 bg-red-500/10 border border-red-500/50 rounded-md text-red-600 text-sm"
               >
-                <Label htmlFor="name">Full Name</Label>
-                <Input
-                  id="name"
-                  type="text"
-                  placeholder="Enter your full name"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  required={!isLogin}
-                />
+                {error}
               </motion.div>
+            )}
+
+            {!isLogin && (
+              <>
+                <motion.div
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.4, delay: 0.3 }}
+                  className="space-y-2"
+                >
+                  <Label htmlFor="name">Full Name</Label>
+                  <Input
+                    id="name"
+                    type="text"
+                    placeholder="Enter your full name"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    required={!isLogin}
+                  />
+                </motion.div>
+
+                <motion.div
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.4, delay: 0.35 }}
+                  className="space-y-2"
+                >
+                  <Label htmlFor="company">Company Name</Label>
+                  <Input
+                    id="company"
+                    type="text"
+                    placeholder="Enter your company name"
+                    value={formData.companyName}
+                    onChange={(e) => setFormData({ ...formData, companyName: e.target.value })}
+                  />
+                </motion.div>
+              </>
             )}
 
             <motion.div
@@ -163,9 +220,9 @@ export function LoginPage({ onSuccess, onBackToHome }: LoginPageProps) {
                 type="submit" 
                 className="w-full" 
                 size="lg"
-                disabled={isLoading}
+                disabled={loading}
               >
-                {isLoading ? 'Loading...' : (isLogin ? 'Sign In' : 'Create Account')}
+                {loading ? 'Loading...' : (isLogin ? 'Sign In' : 'Create Account')}
               </Button>
             </motion.div>
           </form>

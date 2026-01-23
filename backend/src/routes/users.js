@@ -36,6 +36,7 @@ router.post('/register', async (req, res) => {
     // Create user
     const user = new User({
       ...value,
+      isVerified: true, // Auto-verify for now (remove email validation)
       verificationToken,
       verificationTokenExpires
     });
@@ -45,7 +46,7 @@ router.post('/register', async (req, res) => {
     // TODO: Send verification email
 
     res.status(201).json({
-      message: 'Registration successful. Please verify your email.',
+      message: 'Registration successful.',
       userId: user._id,
       email: user.email
     });
@@ -77,11 +78,6 @@ router.post('/login', async (req, res) => {
     const isPasswordValid = await user.comparePassword(value.password);
     if (!isPasswordValid) {
       return res.status(401).json({ error: 'Invalid credentials' });
-    }
-
-    // Check if account is verified
-    if (!user.isVerified) {
-      return res.status(403).json({ error: 'Please verify your email first' });
     }
 
     // Update login history
