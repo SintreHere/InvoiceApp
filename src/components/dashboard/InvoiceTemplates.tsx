@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
@@ -8,6 +8,8 @@ import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import api from '../../services/api';
+import { useAuth } from '../AuthContext';
 
 interface InvoiceTemplate {
   id: string;
@@ -28,8 +30,7 @@ interface InvoiceTemplate {
   };
 }
 
-export function InvoiceTemplates() {
-  const [templates, setTemplates] = useState<InvoiceTemplate[]>([
+const DEFAULT_TEMPLATES: InvoiceTemplate[] = [
     {
       id: '1',
       name: 'Modern Professional',
@@ -84,11 +85,38 @@ export function InvoiceTemplates() {
         notes: true
       }
     }
-  ]);
+  ];
 
+export function InvoiceTemplates() {
+  const { token } = useAuth();
+  const [templates, setTemplates] = useState<InvoiceTemplate[]>([...DEFAULT_TEMPLATES]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<InvoiceTemplate | null>(null);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [previewTemplate, setPreviewTemplate] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchTemplates();
+  }, [token]);
+
+  const fetchTemplates = async () => {
+    if (!token) return;
+    setLoadingTemplates(true);
+    try {
+      const response = await api.getInvoiceTemplates(token);
+      const data = Array.isArray(response.data) ? response.data : [];
+      if (data.length > 0) {
+        setTemplates(data as InvoiceTemplate[]);
+      } else {
+        setTemplates([...DEFAULT_TEMPLATES]);
+      }
+    } catch (error) {
+      console.error('Error fetching invoice templates:', error);
+      setTemplates([...DEFAULT_TEMPLATES]);
+    } finally {
+      setLoadingTemplates(false);
+    }
+  };
 
   const getStyleBadge = (style: InvoiceTemplate['style']) => {
     const variants = {

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
@@ -6,6 +6,8 @@ import { Badge } from '../ui/badge';
 import { Progress } from '../ui/progress';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+import { useClients } from '../../services/hooks';
+import { useAuth } from '../AuthContext';
 
 
 interface CSVRecord {
@@ -32,6 +34,14 @@ export function CSVImport() {
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const { clients, fetchClients } = useClients();
+  const { token } = useAuth();
+
+  useEffect(() => {
+    if (token) {
+      fetchClients().catch(() => {});
+    }
+  }, [token, fetchClients]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -334,6 +344,10 @@ export function CSVImport() {
           <Card className="p-6">
             <h3 className="text-lg font-semibold mb-4">Import Statistics</h3>
             <div className="space-y-3">
+              <div className="flex justify-between">
+                <span className="text-sm text-muted-foreground">Existing Clients</span>
+                <span className="text-sm font-medium">{Array.isArray(clients) ? clients.length : 0} in system</span>
+              </div>
               <div className="flex justify-between">
                 <span className="text-sm text-muted-foreground">This Month</span>
                 <span className="text-sm font-medium">247 imported</span>

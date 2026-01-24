@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
@@ -9,6 +9,8 @@ import { Textarea } from '../ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Separator } from '../ui/separator';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
+import { useInvoices } from '../../services/hooks';
+import { useAuth } from '../AuthContext';
 
 interface InvoiceData {
   invoiceNumber: string;
@@ -42,37 +44,17 @@ interface GeneratedPDF {
 }
 
 export function PDFGeneration() {
+  const { token } = useAuth();
+  const { invoices, fetchInvoices } = useInvoices();
   const [selectedTemplate, setSelectedTemplate] = useState('modern');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [generatedPDFs, setGeneratedPDFs] = useState<GeneratedPDF[]>([
-    {
-      id: '1',
-      invoiceNumber: 'INV-001',
-      clientName: 'Acme Corporation',
-      amount: 2500,
-      generatedAt: '2025-01-05 14:30',
-      downloadUrl: '#',
-      status: 'ready'
-    },
-    {
-      id: '2',
-      invoiceNumber: 'INV-002',
-      clientName: 'TechStart LLC',
-      amount: 1200,
-      generatedAt: '2025-01-04 16:45',
-      downloadUrl: '#',
-      status: 'ready'
-    },
-    {
-      id: '3',
-      invoiceNumber: 'INV-003',
-      clientName: 'Design Studio Pro',
-      amount: 1800,
-      generatedAt: '2025-01-03 11:20',
-      downloadUrl: '#',
-      status: 'generating'
+  const [generatedPDFs, setGeneratedPDFs] = useState<GeneratedPDF[]>([]);
+
+  useEffect(() => {
+    if (token) {
+      fetchInvoices().catch(() => {});
     }
-  ]);
+  }, [token, fetchInvoices]);
 
   const [formData, setFormData] = useState<InvoiceData>({
     invoiceNumber: 'INV-' + Math.floor(Math.random() * 1000).toString().padStart(3, '0'),
@@ -415,31 +397,33 @@ export function PDFGeneration() {
           <Card className="p-6">
             <h3 className="text-lg font-semibold mb-4">Recent PDFs</h3>
             <div className="space-y-3">
-              {generatedPDFs.slice(0, 5).map((pdf) => (
-                <div key={pdf.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
+              {(Array.isArray(invoices) ? invoices.slice(0, 5) : []).map((invoice: any, idx: number) => (
+                <div key={invoice._id || idx} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center space-x-2 mb-1">
-                      <span className="font-medium text-sm">{pdf.invoiceNumber}</span>
-                      {getStatusBadge(pdf.status)}
+                      <span className="font-medium text-sm">{invoice.number || invoice.invoiceNumber || '—'}</span>
+                      <Badge variant="secondary">ready</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {pdf.clientName}
+                      {(invoice.client && invoice.client.companyName) || invoice.clientName || 'Unknown'}
                     </p>
                     <p className="text-xs text-muted-foreground">
-                      ${pdf.amount.toLocaleString()}
+                      ${Number(invoice.total || invoice.amount || 0).toLocaleString()}
                     </p>
                   </div>
-                  {pdf.status === 'ready' && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => downloadPDF(pdf)}
-                    >
-                      📥
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                  >
+                    📥
+                  </Button>
                 </div>
               ))}
+              {invoices.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  No invoices yet
+                </p>
+              )}
             </div>
             
             <Button variant="outline" className="w-full mt-4">

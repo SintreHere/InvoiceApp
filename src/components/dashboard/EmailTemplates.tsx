@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
@@ -8,6 +8,8 @@ import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
+import api from '../../services/api';
+import { useAuth } from '../AuthContext';
 
 interface EmailTemplate {
   id: string;
@@ -18,8 +20,7 @@ interface EmailTemplate {
   isActive: boolean;
 }
 
-export function EmailTemplates() {
-  const [templates, setTemplates] = useState<EmailTemplate[]>([
+const DEFAULT_TEMPLATES: EmailTemplate[] = [
     {
       id: '1',
       name: 'Friendly Reminder',
@@ -77,10 +78,39 @@ Best regards,
       type: 'thank-you',
       isActive: true
     }
-  ]);
+  ];
 
+export function EmailTemplates() {
+  const { token } = useAuth();
+  const [templates, setTemplates] = useState<EmailTemplate[]>([...DEFAULT_TEMPLATES]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<EmailTemplate | null>(null);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+
+  useEffect(() => {
+    fetchTemplates();
+  }, [token]);
+
+  const fetchTemplates = async () => {
+    if (!token) return;
+    setLoadingTemplates(true);
+    try {
+      const response = await api.getEmailTemplates(token);
+      const data = Array.isArray(response.data) ? response.data : [];
+      // If backend returns actual templates, use them; otherwise fall back to defaults
+      if (data.length > 0) {
+        setTemplates(data as EmailTemplate[]);
+      } else {
+        setTemplates([...DEFAULT_TEMPLATES]);
+      }
+    } catch (error) {
+      console.error('Error fetching templates:', error);
+      // Fall back to defaults on error
+      setTemplates([...DEFAULT_TEMPLATES]);
+    } finally {
+      setLoadingTemplates(false);
+    }
+  };
 
   const getTypeBadge = (type: EmailTemplate['type']) => {
     switch (type) {

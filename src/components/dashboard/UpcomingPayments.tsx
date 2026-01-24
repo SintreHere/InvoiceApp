@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
@@ -6,6 +6,8 @@ import { Badge } from '../ui/badge';
 import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+
+import { usePayments } from '../../services/hooks';
 
 interface Payment {
   id: string;
@@ -21,61 +23,30 @@ interface Payment {
 export function UpcomingPayments() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  
-  const payments: Payment[] = [
-    {
-      id: '1',
-      client: 'Acme Corporation',
-      amount: 2500,
-      dueDate: '2025-01-10',
-      status: 'pending',
-      invoiceNumber: 'INV-001',
-      description: 'Website Development Services',
-      lastReminderSent: '2025-01-05'
-    },
-    {
-      id: '2',
-      client: 'TechStart LLC',
-      amount: 1200,
-      dueDate: '2025-01-08',
-      status: 'overdue',
-      invoiceNumber: 'INV-002',
-      description: 'UI/UX Design Consultation',
-      lastReminderSent: '2025-01-02'
-    },
-    {
-      id: '3',
-      client: 'Design Studio Pro',
-      amount: 800,
-      dueDate: '2025-01-15',
-      status: 'pending',
-      invoiceNumber: 'INV-003',
-      description: 'Brand Identity Package'
-    },
-    {
-      id: '4',
-      client: 'StartupX',
-      amount: 3200,
-      dueDate: '2024-12-30',
-      status: 'overdue',
-      invoiceNumber: 'INV-004',
-      description: 'Full Stack Development',
-      lastReminderSent: '2024-12-28'
-    },
-    {
-      id: '5',
-      client: 'Creative Agency',
-      amount: 1500,
-      dueDate: '2025-01-20',
-      status: 'pending',
-      invoiceNumber: 'INV-005',
-      description: 'Marketing Campaign Development'
-    }
-  ];
+  const { payments, loading: loadingPayments, error: paymentsError, fetchPayments } = usePayments();
 
-  const filteredPayments = payments.filter(payment => {
-    const matchesSearch = payment.client.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         payment.invoiceNumber.toLowerCase().includes(searchTerm.toLowerCase());
+  useEffect(() => {
+    fetchPayments().catch(() => {});
+  }, [fetchPayments]);
+
+  // Normalize payments coming from API (handle stub responses gracefully)
+  const normalizedPayments: Payment[] = Array.isArray(payments)
+    ? payments.map((p: any, idx: number) => ({
+        id: p._id || p.id || String(idx + 1),
+        client: (p.client && (p.client.name || p.client.companyName)) || p.clientName || p.client || (p.invoice && p.invoice.clientName) || 'Unknown',
+        amount: p.amount || p.total || (p.invoice && p.invoice.total) || 0,
+        dueDate: p.dueDate || (p.invoice && p.invoice.dueDate) || (p.paymentDate || ''),
+        status: p.status || (p.invoice && p.invoice.status) || 'pending',
+        invoiceNumber: (p.invoice && (p.invoice.number || p.invoice.invoiceNumber)) || p.invoiceNumber || p.invoiceId || '—',
+        description: p.description || p.note || (p.invoice && p.invoice.description) || '',
+        lastReminderSent: p.lastReminderSent || (p.invoice && p.invoice.lastReminderSent) || undefined
+      }))
+    : [];
+
+  const filteredPayments = normalizedPayments.filter(payment => {
+    const term = searchTerm.toLowerCase();
+    const matchesSearch = payment.client.toLowerCase().includes(term) ||
+                         String(payment.invoiceNumber).toLowerCase().includes(term);
     const matchesStatus = statusFilter === 'all' || payment.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
@@ -102,9 +73,9 @@ export function UpcomingPayments() {
   };
 
   const sendReminder = (paymentId: string) => {
-    // Mock reminder sending
+    // No backend endpoint for reminders yet; keep as a UI action for now
     console.log('Sending reminder for payment:', paymentId);
-    // In real app, this would call an API
+    // Could integrate with a `/invoices/:id/reminder` endpoint when available
   };
 
   return (
@@ -128,7 +99,7 @@ export function UpcomingPayments() {
             <div>
               <p className="text-sm text-muted-foreground">Pending Amount</p>
               <p className="text-2xl font-bold text-secondary">
-                ${payments.filter(p => p.status === 'pending').reduce((sum, p) => sum + p.amount, 0).toLocaleString()}
+                ${normalizedPayments.filter(p => p.status === 'pending').reduce((sum, p) => sum + (p.amount || 0), 0).toLocaleString()}
               </p>
             </div>
             <span className="text-3xl">⏳</span>
@@ -140,7 +111,7 @@ export function UpcomingPayments() {
             <div>
               <p className="text-sm text-muted-foreground">Overdue Amount</p>
               <p className="text-2xl font-bold text-destructive">
-                ${payments.filter(p => p.status === 'overdue').reduce((sum, p) => sum + p.amount, 0).toLocaleString()}
+                ${normalizedPayments.filter(p => p.status === 'overdue').reduce((sum, p) => sum + (p.amount || 0), 0).toLocaleString()}
               </p>
             </div>
             <span className="text-3xl">🚨</span>
@@ -151,7 +122,7 @@ export function UpcomingPayments() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Total Invoices</p>
-              <p className="text-2xl font-bold">{payments.length}</p>
+              <p className="text-2xl font-bold">{normalizedPayments.length}</p>
             </div>
             <span className="text-3xl">📊</span>
           </div>
@@ -198,7 +169,7 @@ export function UpcomingPayments() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredPayments.map((payment, index) => (
+                {filteredPayments.map((payment, index) => (
                 <motion.tr
                   key={payment.id}
                   initial={{ opacity: 0, y: 20 }}
@@ -208,9 +179,9 @@ export function UpcomingPayments() {
                   <TableCell className="font-medium">{payment.client}</TableCell>
                   <TableCell className="font-mono text-sm">{payment.invoiceNumber}</TableCell>
                   <TableCell className="max-w-xs truncate">{payment.description}</TableCell>
-                  <TableCell className="font-semibold">${payment.amount.toLocaleString()}</TableCell>
-                  <TableCell>{formatDate(payment.dueDate)}</TableCell>
-                  <TableCell>{getStatusBadge(payment.status)}</TableCell>
+                  <TableCell className="font-semibold">${Number(payment.amount || 0).toLocaleString()}</TableCell>
+                  <TableCell>{payment.dueDate ? formatDate(payment.dueDate) : '—'}</TableCell>
+                  <TableCell>{getStatusBadge(payment.status as Payment['status'])}</TableCell>
                   <TableCell>
                     {payment.lastReminderSent ? (
                       <span className="text-sm text-muted-foreground">
@@ -242,7 +213,13 @@ export function UpcomingPayments() {
         </div>
       </Card>
 
-      {filteredPayments.length === 0 && (
+      {loadingPayments ? (
+        <Card className="p-12 text-center">
+          <div className="text-4xl mb-4">⏳</div>
+          <h3 className="text-lg font-semibold mb-2">Loading payments…</h3>
+          <p className="text-muted-foreground">Please wait while we fetch your payment data.</p>
+        </Card>
+      ) : filteredPayments.length === 0 ? (
         <Card className="p-12 text-center">
           <div className="text-4xl mb-4">📭</div>
           <h3 className="text-lg font-semibold mb-2">No payments found</h3>
@@ -252,7 +229,7 @@ export function UpcomingPayments() {
               : 'Create your first invoice to start tracking payments.'}
           </p>
         </Card>
-      )}
+      ) : null}
     </motion.div>
   );
 }
