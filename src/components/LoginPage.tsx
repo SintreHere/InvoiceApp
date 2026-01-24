@@ -44,10 +44,10 @@ export function LoginPage({ onSuccess, onBackToHome }: LoginPageProps) {
     try {
       if (isLogin) {
         await login(formData.email, formData.password);
-        alert('✅ Login successful! Redirecting to dashboard...');
+        toast.success('✅ Login successful — redirecting to dashboard');
       } else {
         await signup(formData.email, formData.password, formData.name, formData.companyName);
-        alert('✅ Account created! You can now login with your credentials.');
+        toast.success('✅ Account created — you can now log in');
         setIsLogin(true);
         setFormData({ email: formData.email, password: '', name: '', companyName: '' });
       }
@@ -57,12 +57,16 @@ export function LoginPage({ onSuccess, onBackToHome }: LoginPageProps) {
       console.error('Login error:', err);
       
       if (errorMsg.includes('Invalid credentials')) {
+        toast.error('Invalid email or password');
         setError('❌ Invalid email or password. Please check and try again.');
       } else if (errorMsg.includes('Email already registered')) {
+        toast.error('Email already registered');
         setError('❌ This email is already registered. Please login instead.');
       } else if (errorMsg.includes('already in use')) {
+        toast.error('Email already in use');
         setError('❌ This email is already in use. Please try another email.');
       } else {
+        toast.error(errorMsg);
         setError(`❌ ${errorMsg}`);
       }
     }

@@ -11,6 +11,8 @@ import { EmailTemplates } from './dashboard/EmailTemplates';
 import { InvoiceTemplates } from './dashboard/InvoiceTemplates';
 import { CSVImport } from './dashboard/CSVImport';
 import { PDFGeneration } from './dashboard/PDFGeneration';
+import { useClients, useInvoices, usePayments } from '../services/hooks';
+import { toast } from 'sonner';
 
 interface DashboardProps {
   onUpgrade: () => void;
@@ -21,15 +23,31 @@ export function Dashboard({ onUpgrade, onLogout }: DashboardProps) {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('overview');
 
-  const stats = {
-    totalInvoices: 24,
-    paidInvoices: 18,
-    pendingInvoices: 4,
-    overdueInvoices: 2,
-    totalRevenue: 12450,
-    pendingRevenue: 3200,
-    paymentRate: 85
-  };
+  const { invoices, loading: loadingInvoices, fetchInvoices } = useInvoices();
+  const { payments, loading: loadingPayments, fetchPayments } = usePayments();
+  const { clients, loading: loadingClients, fetchClients } = useClients();
+
+  // Compute stats from fetched data
+  const totalInvoices = invoices?.length || 0;
+  const paidInvoices = invoices?.filter((i: any) => i.status === 'paid').length || 0;
+  const pendingInvoices = invoices?.filter((i: any) => i.status === 'pending').length || 0;
+  const overdueInvoices = invoices?.filter((i: any) => i.status === 'overdue').length || 0;
+  const totalRevenue = payments?.reduce((sum: number, p: any) => sum + (p.amount || 0), 0) || 0;
+  const pendingRevenue = invoices?.reduce((sum: number, inv: any) => sum + ((inv.status === 'pending' && inv.amount) ? inv.amount : 0), 0) || 0;
+  const paymentRate = totalInvoices > 0 ? Math.round((paidInvoices / totalInvoices) * 100) : 0;
+
+  React.useEffect(() => {
+    (async () => {
+      try {
+        await fetchInvoices();
+        await fetchPayments();
+        await fetchClients();
+      } catch (err: any) {
+        console.error('Dashboard fetch error', err);
+        toast.error(err?.message || 'Failed to load dashboard data');
+      }
+    })();
+  }, [fetchInvoices, fetchPayments, fetchClients]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background to-muted/20">
@@ -85,8 +103,8 @@ export function Dashboard({ onUpgrade, onLogout }: DashboardProps) {
                     <div className="text-sm text-muted-foreground">Total Revenue</div>
                     <span className="text-2xl">💰</span>
                   </div>
-                  <div className="text-2xl font-bold">${stats.totalRevenue.toLocaleString()}</div>
-                  <div className="text-sm text-muted-foreground mt-1">+12% from last month</div>
+                  <div className="text-2xl font-bold">${totalRevenue.toLocaleString()}</div>
+                  <div className="text-sm text-muted-foreground mt-1">{loadingPayments ? 'Loading...' : `Based on ${payments?.length || 0} payments`}</div>
                 </Card>
 
                 <Card className="p-6">
@@ -94,8 +112,8 @@ export function Dashboard({ onUpgrade, onLogout }: DashboardProps) {
                     <div className="text-sm text-muted-foreground">Pending Revenue</div>
                     <span className="text-2xl">⏳</span>
                   </div>
-                  <div className="text-2xl font-bold text-secondary">${stats.pendingRevenue.toLocaleString()}</div>
-                  <div className="text-sm text-muted-foreground mt-1">{stats.pendingInvoices} pending invoices</div>
+                  <div className="text-2xl font-bold text-secondary">${pendingRevenue.toLocaleString()}</div>
+                  <div className="text-sm text-muted-foreground mt-1">{pendingInvoices} pending invoices</div>
                 </Card>
 
                 <Card className="p-6">
@@ -103,8 +121,8 @@ export function Dashboard({ onUpgrade, onLogout }: DashboardProps) {
                     <div className="text-sm text-muted-foreground">Payment Rate</div>
                     <span className="text-2xl">📊</span>
                   </div>
-                  <div className="text-2xl font-bold text-primary">{stats.paymentRate}%</div>
-                  <Progress value={stats.paymentRate} className="mt-2" />
+                  <div className="text-2xl font-bold text-primary">{paymentRate}%</div>
+                  <Progress value={paymentRate} className="mt-2" />
                 </Card>
 
                 <Card className="p-6">
@@ -112,7 +130,7 @@ export function Dashboard({ onUpgrade, onLogout }: DashboardProps) {
                     <div className="text-sm text-muted-foreground">Overdue</div>
                     <span className="text-2xl">🚨</span>
                   </div>
-                  <div className="text-2xl font-bold text-destructive">{stats.overdueInvoices}</div>
+                  <div className="text-2xl font-bold text-destructive">{overdueInvoices}</div>
                   <div className="text-sm text-muted-foreground mt-1">Need immediate attention</div>
                 </Card>
               </div>
@@ -121,28 +139,27 @@ export function Dashboard({ onUpgrade, onLogout }: DashboardProps) {
                 <Card className="p-6">
                   <h3 className="text-lg font-semibold mb-4">Recent Activity</h3>
                   <div className="space-y-4">
-                    {[
-                      { action: 'Payment received', client: 'Acme Corp', amount: '$2,500', time: '2 hours ago', type: 'success' },
-                      { action: 'Reminder sent', client: 'TechStart LLC', amount: '$1,200', time: '5 hours ago', type: 'info' },
-                      { action: 'Invoice overdue', client: 'Design Studio', amount: '$800', time: '1 day ago', type: 'warning' }
-                    ].map((activity, index) => (
+                    {(payments?.slice(0, 6) || []).map((p: any, index: number) => (
                       <motion.div
-                        key={index}
+                        key={p._id || index}
                         initial={{ opacity: 0, x: -20 }}
                         animate={{ opacity: 1, x: 0 }}
-                        transition={{ duration: 0.4, delay: index * 0.1 }}
+                        transition={{ duration: 0.4, delay: index * 0.05 }}
                         className="flex items-center justify-between p-3 bg-muted/30 rounded-lg"
                       >
                         <div>
-                          <div className="font-medium">{activity.action}</div>
-                          <div className="text-sm text-muted-foreground">{activity.client}</div>
+                          <div className="font-medium">Payment received</div>
+                          <div className="text-sm text-muted-foreground">{p.clientName || p.client?.clientName || '—'}</div>
                         </div>
                         <div className="text-right">
-                          <div className="font-medium">{activity.amount}</div>
-                          <div className="text-sm text-muted-foreground">{activity.time}</div>
+                          <div className="font-medium">${(p.amount || 0).toLocaleString()}</div>
+                          <div className="text-sm text-muted-foreground">{new Date(p.createdAt || p.timestamp || Date.now()).toLocaleString()}</div>
                         </div>
                       </motion.div>
                     ))}
+                    {(!payments || payments.length === 0) && (
+                      <div className="text-sm text-muted-foreground">No recent activity</div>
+                    )}
                   </div>
                 </Card>
 
